@@ -27,6 +27,13 @@ npm run preview  # preview the production build
   finish its tasks. Submitting an application "defeats" the boss (confetti +
   fanfare). Western Carolina stays **sealed** until you email Dr. Harmer to
   confirm the online cohort.
+- **Boss intel links** — each program card has clickable **Application portal**
+  and **Program page** links (defaulting to a web search so they always resolve),
+  plus an editable "intel" override where you paste the exact portal URL and a
+  contact email once you have them. Overrides save to your browser.
+- **Daily quest** — one tiny, low-friction prompt that rotates by the day
+  ("read one sentence of a portal page", "draft one sentence of the email to
+  McKenna"). Checking it off banks the week and feeds the streak.
 - **Shared gear** — resume, transcripts, and recommendation letters are forged
   once and count toward every program.
 - **Skill trees** — foundation + clinical self-study, leveled in 15-minute

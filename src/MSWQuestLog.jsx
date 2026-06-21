@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Swords, RotateCcw, Clock, BookOpen, Backpack, Trophy, Crown, Lock, Flag, Flame, Volume2, VolumeX, Pencil, Target, CalendarClock } from "lucide-react";
+import { Swords, Sparkles, RotateCcw, Clock, BookOpen, Backpack, Trophy, Crown, Lock, Flag, Flame, Volume2, VolumeX, Pencil, Target, CalendarClock, ExternalLink, Mail } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // PALETTE  (Skylar's tome aesthetic, RPG-fied. Forest canvas, gold, cream.)
@@ -146,6 +146,48 @@ BOSSES.forEach((b) => {
 
 // things the docs prove are finished
 const DEFAULT_COMPLETED = { resume: true, uncc_statement: true, uncp_statement: true, ecu_statement: true, wcu_statement: true };
+
+// ---------------------------------------------------------------------------
+// BOSS INTEL LINKS  (clickable portal / program page. Defaults to a web search
+// so a link always resolves; paste the exact URL once you have it and it saves.)
+// ---------------------------------------------------------------------------
+function searchUrl(q) {
+  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+}
+const BOSS_INTEL = {
+  uncc: { portal: searchUrl("UNC Charlotte MSW graduate application portal"), program: searchUrl("UNC Charlotte School of Social Work MSW") },
+  uncp: { portal: searchUrl("UNC Pembroke MSW graduate application portal"), program: searchUrl("UNC Pembroke MSW social work department") },
+  ecu: { portal: searchUrl("East Carolina University MSW graduate application portal"), program: searchUrl("ECU School of Social Work MSW") },
+  wcu: { portal: searchUrl("Western Carolina University MSW Slate application"), program: searchUrl("Western Carolina University MSW social work") },
+};
+
+// ---------------------------------------------------------------------------
+// DAILY QUEST  (one tiny, low-friction move. Rotates by the day, deterministic.)
+// ---------------------------------------------------------------------------
+const DAILY_QUESTS = [
+  "Open one program's portal page and read a single sentence. That is the whole quest.",
+  "Re-read one paragraph of your UNC Charlotte statement out loud.",
+  "Draft one sentence of the email to McKenna. One sentence counts.",
+  "Spend 15 minutes on any skill pip, then stop without guilt.",
+  "Write a private note on the quest that feels most stuck.",
+  "Skim one heading of a 2026 ASWB content outline.",
+  "Look up one detail about UNC Pembroke's LCAS Criteria C certificate.",
+  "Put a due date on the next recommender you plan to ask.",
+  "Read one standard from the NASW Code of Ethics.",
+  "Name today's single next action to yourself, then close the app.",
+  "Check whether a transcript can be ordered online in under five minutes.",
+  "Send or reply to one email that nudges an application forward.",
+  "Reread Dr. Harmer's open question so the WCU seal stays top of mind.",
+  "Add one concrete example from your Child First work to a note.",
+];
+function dayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dailyIndex(d = new Date()) {
+  const start = new Date(d.getFullYear(), 0, 0);
+  const doy = Math.floor((d - start) / 86400000);
+  return doy % DAILY_QUESTS.length;
+}
 
 // ---------------------------------------------------------------------------
 // "DO THIS NEXT" PRIORITY ENGINE
@@ -352,6 +394,8 @@ export default function MSWQuestLog() {
   const [skills, setSkills] = useState({});
   const [meta, setMeta] = useState({}); // { [questId]: { note, due } }
   const [activeWeeks, setActiveWeeks] = useState({}); // { "2026-W24": true }
+  const [bossLinks, setBossLinks] = useState({}); // { [bossId]: { portal, email } } overrides
+  const [dailyDone, setDailyDone] = useState({}); // { "2026-06-21": true }
   const [sound, setSound] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [toast, setToast] = useState(null);
@@ -372,6 +416,8 @@ export default function MSWQuestLog() {
         setSkills(s.skills || {});
         setMeta(s.meta || {});
         setActiveWeeks(s.activeWeeks || {});
+        setBossLinks(s.bossLinks || {});
+        setDailyDone(s.dailyDone || {});
         if (typeof s.sound === "boolean") setSound(s.sound);
       } else {
         setCompleted(DEFAULT_COMPLETED);
@@ -395,10 +441,13 @@ export default function MSWQuestLog() {
   const streak = computeStreak(activeWeeks);
   const thisWeekBanked = !!activeWeeks[isoWeek()];
   const nextAction = pickNextAction(completed);
+  const todayKey = dayKey();
+  const dailyText = DAILY_QUESTS[dailyIndex()];
+  const dailyDoneToday = !!dailyDone[todayKey];
 
   useEffect(() => {
-    if (loaded) saveState({ completed, skills, meta, activeWeeks, sound });
-  }, [completed, skills, meta, activeWeeks, sound, loaded]);
+    if (loaded) saveState({ completed, skills, meta, activeWeeks, bossLinks, dailyDone, sound });
+  }, [completed, skills, meta, activeWeeks, bossLinks, dailyDone, sound, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -459,6 +508,27 @@ export default function MSWQuestLog() {
       }
       return { ...p, [id]: nextEntry };
     });
+  const setBossLink = (id, patch) =>
+    setBossLinks((p) => {
+      const nextEntry = { ...(p[id] || {}), ...patch };
+      if (!nextEntry.portal && !nextEntry.email) {
+        const rest = { ...p };
+        delete rest[id];
+        return rest;
+      }
+      return { ...p, [id]: nextEntry };
+    });
+  const toggleDaily = () => {
+    markWeekActive();
+    setDailyDone((p) => {
+      if (p[todayKey]) {
+        const rest = { ...p };
+        delete rest[todayKey];
+        return rest;
+      }
+      return { ...p, [todayKey]: true };
+    });
+  };
 
   function resetAll() {
     if (typeof window !== "undefined" && window.confirm("Reset to the starting state? Your finished essays and resume stay checked; everything else (skills, notes, due dates, streak) clears.")) {
@@ -466,7 +536,9 @@ export default function MSWQuestLog() {
       setSkills({});
       setMeta({});
       setActiveWeeks({});
-      saveState({ completed: DEFAULT_COMPLETED, skills: {}, meta: {}, activeWeeks: {}, sound });
+      setBossLinks({});
+      setDailyDone({});
+      saveState({ completed: DEFAULT_COMPLETED, skills: {}, meta: {}, activeWeeks: {}, bossLinks: {}, dailyDone: {}, sound });
       fireToast("level", "Run reset to starting state");
     }
   }
@@ -581,6 +653,9 @@ export default function MSWQuestLog() {
         {/* DO THIS NEXT */}
         <NextActionBanner action={nextAction} done={!nextAction} onDo={() => nextAction && toggle(nextAction.id)} />
 
+        {/* DAILY QUEST */}
+        <DailyQuest text={dailyText} done={dailyDoneToday} onToggle={toggleDaily} />
+
         <Callout>
           Rebuilt from your real application package. Four programs, UNC Charlotte as top choice. Your four finished essays and your resume are already checked, which is why you open at Level 3. Everything else is yours to mark as you go.
         </Callout>
@@ -622,7 +697,7 @@ export default function MSWQuestLog() {
         <SectionHeader icon={<Swords size={18} color={C.gold} />} label="Program Bosses" sub="Defeat = application submitted" />
         {BOSSES.map((b) => {
           const st = bossStatus.find((s) => s.id === b.id);
-          return <BossCard key={b.id} boss={b} status={st} sharedDone={sharedDone} sharedTotal={SHARED_IDS.length} completed={completed} onToggle={toggle} meta={meta} onMeta={setQuestMeta} />;
+          return <BossCard key={b.id} boss={b} status={st} sharedDone={sharedDone} sharedTotal={SHARED_IDS.length} completed={completed} onToggle={toggle} meta={meta} onMeta={setQuestMeta} links={bossLinks[b.id]} onSetLink={(patch) => setBossLink(b.id, patch)} />;
         })}
 
         {/* SKILLS */}
@@ -687,6 +762,35 @@ function NextActionBanner({ action, done, onDo }) {
           <div style={{ ...serif, fontSize: 12.5, color: C.creamSoft, fontStyle: "italic", marginTop: 3, lineHeight: 1.4 }}>{action.reason}</div>
         </div>
         <span style={{ ...mono, fontSize: 11, color: C.amber, flexShrink: 0, marginTop: 3 }}>+{action.xp}</span>
+      </div>
+    </div>
+  );
+}
+
+function DailyQuest({ text, done, onToggle }) {
+  return (
+    <div style={{ ...frame(C.goldDeep, C.gold, C.sageDeep), padding: "11px 14px", marginBottom: 22, color: C.cream }}>
+      <div style={{ ...mono, fontSize: 10, letterSpacing: 2, color: C.amber, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Sparkles size={13} color={C.amber} /> DAILY QUEST
+        </span>
+        <span style={{ opacity: 0.7 }}>{done ? "done today ✓" : "tiny, optional"}</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 11, marginTop: 8 }}>
+        <button
+          onClick={onToggle}
+          aria-pressed={done}
+          aria-label={done ? "Undo today's daily quest" : "Mark today's daily quest done"}
+          style={{ ...checkBox(done, false), cursor: "pointer", marginTop: 1 }}
+        >
+          {done ? "✓" : ""}
+        </button>
+        <div style={{ ...serif, flex: 1, fontSize: 14.5, lineHeight: 1.4, color: done ? C.creamSoft : C.cream, textDecoration: done ? "line-through" : "none", opacity: done ? 0.7 : 1 }}>
+          {text}
+        </div>
+      </div>
+      <div style={{ ...mono, fontSize: 10, color: C.creamSoft, opacity: 0.75, marginTop: 8 }}>
+        {done ? "That counts. Your week is banked." : "Doing it banks the week and keeps the streak alive."}
       </div>
     </div>
   );
@@ -805,11 +909,16 @@ function QuestRow({ q, done, onToggle, shared, finisher, locked, meta, onMeta })
   );
 }
 
-function BossCard({ boss, status, sharedDone, sharedTotal, completed, onToggle, meta, onMeta }) {
+function BossCard({ boss, status, sharedDone, sharedTotal, completed, onToggle, meta, onMeta, links, onSetLink }) {
   const [open, setOpen] = useState(!!boss.primary);
+  const [editLinks, setEditLinks] = useState(false);
   const ratio = status.total ? status.remaining / status.total : 0;
   const defeated = status.defeated;
   const gateOpen = !boss.gateQuest || !!completed[boss.gateQuest];
+  const lk = links || {};
+  const portalHref = lk.portal || BOSS_INTEL[boss.id]?.portal;
+  const programHref = BOSS_INTEL[boss.id]?.program;
+  const emailHref = lk.email ? `mailto:${lk.email}` : null;
 
   return (
     <div className={defeated ? "boss-defeated" : ""} style={{ ...frame(boss.accent, C.gold, C.cream), marginBottom: 16, position: "relative", overflow: "hidden" }}>
@@ -857,6 +966,36 @@ function BossCard({ boss, status, sharedDone, sharedTotal, completed, onToggle, 
       {open && (
         <div style={{ padding: "0 14px 12px" }}>
           <div style={{ ...mono, fontSize: 10.5, color: C.inkSoft, lineHeight: 1.5, padding: "4px 0 10px", borderTop: `1px dashed ${C.creamSoft}` }}>{boss.detail}</div>
+
+          {/* BOSS INTEL: clickable links */}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+            <a href={portalHref} target="_blank" rel="noopener noreferrer" style={intelChip(lk.portal ? C.sageDeep : C.goldDeep)}>
+              <ExternalLink size={11} /> Application portal{lk.portal ? "" : " ↗"}
+            </a>
+            <a href={programHref} target="_blank" rel="noopener noreferrer" style={intelChip(C.goldDeep)}>
+              <BookOpen size={11} /> Program page
+            </a>
+            {emailHref && (
+              <a href={emailHref} style={intelChip(C.flag)}>
+                <Mail size={11} /> {lk.email}
+              </a>
+            )}
+            <button onClick={() => setEditLinks((e) => !e)} aria-label="Edit boss intel links" title="Set the exact portal URL and a contact email" style={{ ...mono, fontSize: 10, color: C.goldDeep, background: lk.portal || lk.email ? C.amber : "transparent", border: `1px solid ${C.goldDeep}`, padding: "3px 6px", cursor: "pointer", borderRadius: 0, display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Pencil size={10} /> intel
+            </button>
+          </div>
+          {editLinks && (
+            <div style={{ background: C.amber, border: `1px solid ${C.goldDeep}`, padding: "8px 10px", marginBottom: 10, display: "flex", flexDirection: "column", gap: 7 }}>
+              <div style={{ ...mono, fontSize: 9.5, color: C.inkSoft, lineHeight: 1.4 }}>Portal defaults to a web search. Paste the exact application URL once you have it — it saves to this browser.</div>
+              <input type="url" value={lk.portal || ""} onChange={(e) => onSetLink({ portal: e.target.value })} placeholder="https://… exact application portal URL" style={intelInput} />
+              <input type="email" value={lk.email || ""} onChange={(e) => onSetLink({ email: e.target.value })} placeholder="contact email (e.g. an advisor or coordinator)" style={intelInput} />
+              {(lk.portal || lk.email) && (
+                <button onClick={() => { onSetLink({ portal: "", email: "" }); }} style={{ ...mono, fontSize: 10, color: C.hpRed, background: "transparent", border: `1px solid ${C.hpRed}`, padding: "3px 7px", cursor: "pointer", borderRadius: 0, alignSelf: "flex-start" }}>
+                  clear overrides
+                </button>
+              )}
+            </div>
+          )}
 
           {!gateOpen && (
             <div style={{ ...mono, fontSize: 10.5, color: "#7a6a3f", background: "#efe4c4", border: "1px solid #b3a682", padding: "7px 9px", marginBottom: 8, lineHeight: 1.4 }}>🗝️ {boss.gateLabel}</div>
@@ -938,6 +1077,34 @@ function pipBtn(disabled) {
     opacity: disabled ? 0.5 : 1,
   };
 }
+
+function intelChip(border) {
+  return {
+    ...mono,
+    fontSize: 10.5,
+    color: C.ink,
+    background: C.cream,
+    border: `1px solid ${border}`,
+    padding: "4px 8px",
+    textDecoration: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 0,
+    cursor: "pointer",
+  };
+}
+const intelInput = {
+  ...mono,
+  fontSize: 12,
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "5px 7px",
+  border: `2px solid ${C.goldDeep}`,
+  background: C.cream,
+  color: C.ink,
+  borderRadius: 0,
+};
 
 function StyleBlock() {
   return (
